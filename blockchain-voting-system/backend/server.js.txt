@@ -1,0 +1,139 @@
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const { v4: uuidv4 } = require('uuid');
+const CryptoJS = require('crypto-js');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.join(__dirname, '../frontend')));
+
+// Simple in-memory storage
+const votedVoters = new Set();
+const candidates = [
+    { id: '1', name: 'Alice Johnson', party: 'Progress Party', color: '#3498db' },
+    { id: '2', name: 'Bob Smith', party: 'Unity Alliance', color: '#e74c3c' },
+    { id: '3', name: 'Carol Davis', party: 'Future Forward', color: '#2ecc71' },
+    { id: '4', name: 'David Wilson', party: 'Heritage Coalition', color: '#f39c12' }
+];
+
+class Block {
+    constructor(index, timestamp, data, previousHash = '') {
+        this.index = index;
+        this.timestamp = timestamp;
+        this.data = data;
+        this.previousHash = previousHash;
+        this.hash = this.calculateHash();
+        this.nonce = 0;
+    }
+
+    calculateHash() {
+        return CryptoJS.SHA256(this.index + this.previousHash + this.timestamp + JSON.stringify(this.data) + this.nonce).toString();
+    }
+
+    mineBlock(difficulty) {
+        while (this.hash.substring(0, difficulty) !== Array(difficulty + 1).join("0")) {
+            this.nonce++;
+            this.hash = this.calculateHash();
+        }
+    }
+}
+
+class Blockchain {
+    constructor() {
+        this.chain = [this.createGenesisBlock()];
+        this.difficulty = 2;
+        this.pendingVotes = [];
+    }
+
+    createGenesisBlock() {
+        return new Block(0, "01/01/2023", "Genesis Block", "0");
+    }
+
+    addVote(vote) {
+        this.pendingVotes.push(vote);
+        this.minePendingVotes();
+    }
+
+    minePendingVotes() {
+        if (this.pendingVotes.length === 0) return;
+        
+        let block = new Block(this.chain.length, Date.now(), [...this.pendingVotes], this.chain[this.chain.length - 1].hash);
+        block.mineBlock(this.difficulty);
+        this.chain.push(block);
+        this.pendingVotes = [];
+    }
+
+    getVoteCounts() {
+        const voteCounts = {};
+        candidates.forEach(candidate => voteCounts[candidate.id] = 0);
+        
+        for (let i = 1; i < this.chain.length; i++) {
+            this.chain[i].data.forEach(vote => {
+                if (voteCounts.hasOwnProperty(vote.candidateId)) {
+                    voteCounts[vote.candidateId]++;
+                }
+            });
+        }
+        return voteCounts;
+    }
+
+    findVote(transactionId) {
+        for (let i = 1; i < this.chain.length; i++) {
+            for (let j = 0; j < this.chain[i].data.length; j++) {
+                const vote = this.chain[i].data[j];
+                if (vote.transactionId === transactionId) {
+                    return { blockIndex: i, vote: vote };
+                }
+            }
+        }
+        return null;
+    }
+}
+
+const blockchain = new Blockchain();
+
+// Routes
+app.get('/api/candidates', (req, res) => res.json(candidates));
+
+app.post('/api/votes/cast', (req, res) => {
+    const { voterId, candidateId } = req.body;
+    if (!voterId || !candidateId) return res.status(400).json({ error: 'Voter ID and candidate ID required' });
+    if (votedVoters.has(voterId)) return res.status(400).json({ error: 'Already voted' });
+
+    const transactionId = uuidv4();
+    const vote = { voterId, candidateId, timestamp: Date.now(), transactionId };
+    
+    blockchain.addVote(vote);
+    votedVoters.add(voterId);
+
+    res.json({ success: true, transactionId });
+});
+
+app.get('/api/votes/results', (req, res) => {
+    const voteCounts = blockchain.getVoteCounts();
+    const results = candidates.map(candidate => ({
+        ...candidate,
+        votes: voteCounts[candidate.id] || 0
+    }));
+    res.json({ candidates: results, totalVotes: blockchain.chain.length - 1 });
+});
+
+app.get('/api/votes/verify/:transactionId', (req, res) => {
+    const voteRecord = blockchain.findVote(req.params.transactionId);
+    if (!voteRecord) return res.status(404).json({ error: 'Vote not found' });
+    res.json(voteRecord);
+});
+
+app.get('/api/blockchain', (req, res) => res.json(blockchain.chain));
+app.get('/api/blockchain/info', (req, res) => res.json({
+    chainLength: blockchain.chain.length,
+    pendingVotes: blockchain.pendingVotes.length,
+    isValid: true,
+    totalVotes: blockchain.chain.length - 1
+}));
+
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, '../frontend/index.html')));
+
+app.listen(3000, () => console.log('Server running on http://localhost:3000'));

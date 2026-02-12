@@ -1,0 +1,42 @@
+// Main application initialization
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize voting system
+    votingSystem.initialize();
+
+    // Tab switching functionality
+    document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', function() {
+            // Deactivate all tabs and contents
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            
+            // Activate current tab and content
+            this.classList.add('active');
+            const tabId = this.getAttribute('data-tab') + '-tab';
+            document.getElementById(tabId).classList.add('active');
+            
+            // Refresh content if needed
+            if (this.getAttribute('data-tab') === 'results') {
+                votingSystem.updateResults();
+            } else if (this.getAttribute('data-tab') === 'blockchain') {
+                votingSystem.updateBlockchainDisplay();
+            }
+        });
+    });
+
+    // Smooth scrolling for navigation links
+    document.querySelectorAll('nav a').forEach(anchor => {
+        anchor.addEventListener('click', function (e) {
+            e.preventDefault();
+            const targetId = this.getAttribute('href');
+            const targetElement = document.querySelector(targetId);
+            
+            if (targetElement) {
+                targetElement.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+            }
+        });
+    });
+});

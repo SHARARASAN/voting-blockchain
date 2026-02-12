@@ -1,0 +1,122 @@
+const Block = require('./block');
+
+class Blockchain {
+    constructor() {
+        this.chain = [this.createGenesisBlock()];
+        this.difficulty = 3;
+        this.pendingVotes = [];
+        this.miningReward = 100;
+    }
+
+    createGenesisBlock() {
+        return new Block(0, "01/01/2023", "Genesis Block", "0");
+    }
+
+    getLatestBlock() {
+        return this.chain[this.chain.length - 1];
+    }
+
+    addVote(vote) {
+        this.pendingVotes.push(vote);
+        
+        // Mine a new block every 5 votes or after 30 seconds
+        if (this.pendingVotes.length >= 5) {
+            this.minePendingVotes();
+        }
+    }
+
+    minePendingVotes() {
+        if (this.pendingVotes.length === 0) return;
+        
+        console.log(`Mining block with ${this.pendingVotes.length} votes...`);
+        
+        let block = new Block(
+            this.chain.length,
+            Date.now(),
+            [...this.pendingVotes], // Copy the array
+            this.getLatestBlock().hash
+        );
+        
+        block.mineBlock(this.difficulty);
+        
+        this.chain.push(block);
+        this.pendingVotes = [];
+        
+        console.log(`Block mined successfully! Block #${block.index}`);
+        return block;
+    }
+
+    isChainValid() {
+        for (let i = 1; i < this.chain.length; i++) {
+            const currentBlock = this.chain[i];
+            const previousBlock = this.chain[i - 1];
+
+            if (currentBlock.hash !== currentBlock.calculateHash()) {
+                console.log(`Block ${i} hash is invalid!`);
+                return false;
+            }
+
+            if (currentBlock.previousHash !== previousBlock.hash) {
+                console.log(`Block ${i} previous hash is invalid!`);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    getVoteCounts() {
+        const voteCounts = {};
+        
+        // Count votes from blockchain (skip genesis block)
+        for (let i = 1; i < this.chain.length; i++) {
+            const block = this.chain[i];
+            if (block.data && Array.isArray(block.data)) {
+                block.data.forEach(vote => {
+                    if (vote && vote.candidateId) {
+                        voteCounts[vote.candidateId] = (voteCounts[vote.candidateId] || 0) + 1;
+                    }
+                });
+            }
+        }
+        
+        return voteCounts;
+    }
+
+    findVote(transactionId) {
+        for (let i = 1; i < this.chain.length; i++) {
+            const block = this.chain[i];
+            if (block.data && Array.isArray(block.data)) {
+                for (let j = 0; j < block.data.length; j++) {
+                    const vote = block.data[j];
+                    if (vote && vote.transactionId === transactionId) {
+                        return {
+                            blockIndex: i,
+                            vote: vote
+                        };
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    getBlockchainInfo() {
+        let totalVotes = 0;
+        for (let i = 1; i < this.chain.length; i++) {
+            const block = this.chain[i];
+            if (block.data && Array.isArray(block.data)) {
+                totalVotes += block.data.length;
+            }
+        }
+
+        return {
+            chainLength: this.chain.length,
+            pendingVotes: this.pendingVotes.length,
+            isValid: this.isChainValid(),
+            totalVotes: totalVotes,
+            difficulty: this.difficulty
+        };
+    }
+}
+
+module.exports = Blockchain;

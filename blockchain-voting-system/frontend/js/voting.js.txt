@@ -1,0 +1,224 @@
+// Voting system functionality
+class VotingSystem {
+    constructor() {
+        this.candidates = [];
+        this.currentVoterId = null;
+    }
+
+    async initialize() {
+        try {
+            this.candidates = await blockchainClient.getCandidates();
+            this.renderCandidates();
+            this.setupEventListeners();
+        } catch (error) {
+            console.error('Failed to initialize voting system:', error);
+            this.showMessage('Failed to load candidates. Please refresh the page.', 'error');
+        }
+    }
+
+    renderCandidates() {
+        const candidateSelect = document.getElementById('candidate-select');
+        const candidatesGrid = document.getElementById('candidates-grid');
+        
+        // Clear existing options
+        candidateSelect.innerHTML = '<option value="">-- Choose a candidate --</option>';
+        candidatesGrid.innerHTML = '';
+
+        this.candidates.forEach(candidate => {
+            // Add to dropdown
+            const option = document.createElement('option');
+            option.value = candidate.id;
+            option.textContent = `${candidate.name} - ${candidate.party}`;
+            candidateSelect.appendChild(option);
+
+            // Add to grid
+            const candidateCard = document.createElement('div');
+            candidateCard.className = 'candidate-card';
+            candidateCard.innerHTML = `
+                <div class="candidate-img" style="background-color: ${candidate.color}; display: flex; align-items: center; justify-content: center; color: white; font-size: 2rem;">
+                    ${candidate.name.charAt(0)}
+                </div>
+                <div class="candidate-name">${candidate.name}</div>
+                <div class="candidate-party">${candidate.party}</div>
+                <div class="vote-count" id="votes-${candidate.id}">0 votes</div>
+                <button class="btn select-candidate" data-id="${candidate.id}">Select</button>
+            `;
+            candidatesGrid.appendChild(candidateCard);
+        });
+
+        // Add event listeners for select buttons
+        document.querySelectorAll('.select-candidate').forEach(button => {
+            button.addEventListener('click', (e) => {
+                const candidateId = e.target.getAttribute('data-id');
+                document.getElementById('candidate-select').value = candidateId;
+            });
+        });
+    }
+
+    setupEventListeners() {
+        document.getElementById('submit-vote').addEventListener('click', () => this.castVote());
+        document.getElementById('refresh-results').addEventListener('click', () => this.updateResults());
+        document.getElementById('refresh-blockchain').addEventListener('click', () => this.updateBlockchainDisplay());
+        document.getElementById('verify-vote').addEventListener('click', () => this.verifyVote());
+    }
+
+    async castVote() {
+        const voterId = document.getElementById('voter-id').value.trim();
+        const candidateId = document.getElementById('candidate-select').value;
+
+        if (!voterId) {
+            this.showMessage('Please enter your voter ID.', 'error');
+            return;
+        }
+
+        if (!candidateId) {
+            this.showMessage('Please select a candidate.', 'error');
+            return;
+        }
+
+        try {
+            const result = await blockchainClient.castVote({
+                voterId: voterId,
+                candidateId: candidateId
+            });
+
+            this.showMessage(`Vote successfully cast! Your transaction ID: ${result.transactionId}`, 'success');
+            
+            // Clear form
+            document.getElementById('voter-id').value = '';
+            document.getElementById('candidate-select').value = '';
+
+            // Update displays
+            this.updateResults();
+            this.updateBlockchainDisplay();
+
+        } catch (error) {
+            this.showMessage(error.message || 'Failed to cast vote. Please try again.', 'error');
+        }
+    }
+
+    async updateResults() {
+        try {
+            const results = await blockchainClient.getResults();
+            this.renderResults(results);
+        } catch (error) {
+            console.error('Failed to fetch results:', error);
+            this.showMessage('Failed to load results.', 'error', 'results-container');
+        }
+    }
+
+    renderResults(results) {
+        const resultsContainer = document.getElementById('results-container');
+        const totalVotes = results.totalVotes;
+
+        let resultsHTML = '<div class="grid">';
+
+        results.candidates.forEach(candidate => {
+            const percentage = totalVotes > 0 ? ((candidate.votes / totalVotes) * 100).toFixed(1) : 0;
+            
+            resultsHTML += `
+                <div class="candidate-card">
+                    <div class="candidate-img" style="background-color: ${candidate.color}; display: flex; align-items: center; justify-content: center; color: white; font-size: 2rem;">
+                        ${candidate.name.charAt(0)}
+                    </div>
+                    <div class="candidate-name">${candidate.name}</div>
+                    <div class="candidate-party">${candidate.party}</div>
+                    <div class="vote-count">${candidate.votes} votes</div>
+                    <div style="background-color: #ecf0f1; height: 10px; border-radius: 5px; margin-top: 10px;">
+                        <div style="background-color: ${candidate.color}; width: ${percentage}%; height: 100%; border-radius: 5px;"></div>
+                    </div>
+                    <div style="margin-top: 5px; font-size: 0.9rem;">${percentage}%</div>
+                </div>
+            `;
+
+            // Update vote count in candidates grid
+            const voteElement = document.getElementById(`votes-${candidate.id}`);
+            if (voteElement) {
+                voteElement.textContent = `${candidate.votes} votes`;
+            }
+        });
+
+        resultsHTML += '</div>';
+        resultsContainer.innerHTML = resultsHTML;
+    }
+
+    async updateBlockchainDisplay() {
+        try {
+            const blockchain = await blockchainClient.getBlockchain();
+            const info = await blockchainClient.getBlockchainInfo();
+            this.renderBlockchain(blockchain, info);
+        } catch (error) {
+            console.error('Failed to fetch blockchain data:', error);
+        }
+    }
+
+    renderBlockchain(blockchain, info) {
+        const blockchainViz = document.getElementById('blockchain-visualization');
+        const blockchainInfo = document.getElementById('blockchain-info');
+
+        // Update visualization
+        blockchainViz.innerHTML = '';
+        blockchain.forEach(block => {
+            const blockElement = document.createElement('div');
+            blockElement.className = 'block';
+            blockElement.innerHTML = `
+                <div class="block-header">Block #${block.index}</div>
+                <div>Timestamp: ${new Date(block.timestamp).toLocaleString()}</div>
+                <div>Transactions: ${block.data ? block.data.length : 0}</div>
+                <div class="block-hash">Hash: ${block.hash.substring(0, 16)}...</div>
+                <div class="block-hash">Prev: ${block.previousHash.substring(0, 16)}...</div>
+            `;
+            blockchainViz.appendChild(blockElement);
+        });
+
+        // Update info
+        blockchainInfo.innerHTML = `
+            <div>Chain Length: ${info.chainLength} blocks</div>
+            <div>Pending Votes: ${info.pendingVotes}</div>
+            <div>Chain Valid: ${info.isValid ? 'Yes' : 'No'}</div>
+            <div>Total Votes Cast: ${info.totalVotes}</div>
+        `;
+    }
+
+    async verifyVote() {
+        const transactionId = document.getElementById('transaction-id').value.trim();
+        const resultDiv = document.getElementById('verification-result');
+
+        if (!transactionId) {
+            resultDiv.innerHTML = '<div class="alert alert-danger">Please enter a transaction ID.</div>';
+            resultDiv.style.display = 'block';
+            return;
+        }
+
+        try {
+            const verification = await blockchainClient.verifyVote(transactionId);
+            
+            const candidate = this.candidates.find(c => c.id === verification.vote.candidateId);
+            resultDiv.innerHTML = `
+                <div class="alert alert-success">
+                    <strong>Vote Verified!</strong><br>
+                    Transaction ID: ${transactionId}<br>
+                    Block: ${verification.blockIndex}<br>
+                    Candidate: ${candidate.name}<br>
+                    Timestamp: ${new Date(verification.vote.timestamp).toLocaleString()}
+                </div>
+            `;
+        } catch (error) {
+            resultDiv.innerHTML = `<div class="alert alert-danger">${error.message}</div>`;
+        }
+
+        resultDiv.style.display = 'block';
+    }
+
+    showMessage(message, type, containerId = 'vote-message') {
+        const messageDiv = document.getElementById(containerId);
+        messageDiv.innerHTML = `<div class="alert alert-${type === 'success' ? 'success' : 'danger'}">${message}</div>`;
+        
+        setTimeout(() => {
+            messageDiv.innerHTML = '';
+        }, 5000);
+    }
+}
+
+// Create global voting system instance
+const votingSystem = new VotingSystem();

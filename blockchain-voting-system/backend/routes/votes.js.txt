@@ -1,0 +1,92 @@
+const express = require('express');
+const { v4: uuidv4 } = require('uuid');
+const router = express.Router();
+
+// In a real application, this would be a proper database
+const votedVoters = new Set();
+
+// Get blockchain instance
+const Blockchain = require('../blockchain/blockchain');
+const blockchain = new Blockchain();
+
+// Cast a vote
+router.post('/cast', (req, res) => {
+    const { voterId, candidateId } = req.body;
+
+    if (!voterId || !candidateId) {
+        return res.status(400).json({ error: 'Voter ID and candidate ID are required' });
+    }
+
+    // Check if voter has already voted
+    if (votedVoters.has(voterId)) {
+        return res.status(400).json({ error: 'Voter has already cast a vote' });
+    }
+
+    // Create vote transaction
+    const transactionId = uuidv4();
+    const vote = {
+        voterId: voterId,
+        candidateId: candidateId,
+        timestamp: Date.now(),
+        transactionId: transactionId
+    };
+
+    // Add to blockchain
+    blockchain.addVote(vote);
+    
+    // Record that this voter has voted
+    votedVoters.add(voterId);
+
+    res.json({
+        success: true,
+        transactionId: transactionId,
+        message: 'Vote successfully cast'
+    });
+});
+
+// Get election results
+router.get('/results', (req, res) => {
+    const voteCounts = blockchain.getVoteCounts();
+    const candidates = [
+        { id: '1', name: 'Alice Johnson', party: 'Progress Party', color: '#3498db' },
+        { id: '2', name: 'Bob Smith', party: 'Unity Alliance', color: '#e74c3c' },
+        { id: '3', name: 'Carol Davis', party: 'Future Forward', color: '#2ecc71' },
+        { id: '4', name: 'David Wilson', party: 'Heritage Coalition', color: '#f39c12' }
+    ];
+
+    const results = candidates.map(candidate => ({
+        ...candidate,
+        votes: voteCounts[candidate.id] || 0
+    }));
+
+    const totalVotes = Object.values(voteCounts).reduce((sum, count) => sum + count, 0);
+
+    res.json({
+        candidates: results,
+        totalVotes: totalVotes,
+        timestamp: Date.now()
+    });
+});
+
+// Verify a vote
+router.get('/verify/:transactionId', (req, res) => {
+    const { transactionId } = req.params;
+
+    if (!transactionId) {
+        return res.status(400).json({ error: 'Transaction ID is required' });
+    }
+
+    const voteRecord = blockchain.findVote(transactionId);
+
+    if (!voteRecord) {
+        return res.status(404).json({ error: 'Vote not found in blockchain' });
+    }
+
+    res.json({
+        found: true,
+        blockIndex: voteRecord.blockIndex,
+        vote: voteRecord.vote
+    });
+});
+
+module.exports = router;

@@ -1,0 +1,36 @@
+const express = require('express');
+const router = express.Router();
+
+// Get blockchain instance
+const Blockchain = require('../blockchain/blockchain');
+const blockchain = new Blockchain();
+
+// Get entire blockchain
+router.get('/', (req, res) => {
+    res.json(blockchain.chain);
+});
+
+// Get specific block
+router.get('/block/:index', (req, res) => {
+    const index = parseInt(req.params.index);
+    
+    if (index < 0 || index >= blockchain.chain.length) {
+        return res.status(404).json({ error: 'Block not found' });
+    }
+    
+    res.json(blockchain.chain[index]);
+});
+
+// Get blockchain info
+router.get('/info', (req, res) => {
+    const info = blockchain.getBlockchainInfo();
+    res.json(info);
+});
+
+// Validate blockchain
+router.get('/validate', (req, res) => {
+    const isValid = blockchain.isChainValid();
+    res.json({ isValid: isValid });
+});
+
+module.exports = router;

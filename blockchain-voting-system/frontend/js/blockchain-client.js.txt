@@ -1,0 +1,72 @@
+// API client for blockchain backend
+class BlockchainClient {
+    constructor(baseURL = 'http://localhost:3000/api') {
+        this.baseURL = baseURL;
+    }
+
+    async request(endpoint, options = {}) {
+        const url = `${this.baseURL}${endpoint}`;
+        const config = {
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers,
+            },
+            ...options,
+        };
+
+        if (config.body) {
+            config.body = JSON.stringify(config.body);
+        }
+
+        try {
+            const response = await fetch(url, config);
+            const data = await response.json();
+            
+            if (!response.ok) {
+                throw new Error(data.error || 'Request failed');
+            }
+            
+            return data;
+        } catch (error) {
+            console.error('API request failed:', error);
+            throw error;
+        }
+    }
+
+    // Vote endpoints
+    async castVote(voteData) {
+        return this.request('/votes/cast', {
+            method: 'POST',
+            body: voteData,
+        });
+    }
+
+    async getResults() {
+        return this.request('/votes/results');
+    }
+
+    async verifyVote(transactionId) {
+        return this.request(`/votes/verify/${transactionId}`);
+    }
+
+    // Blockchain endpoints
+    async getBlockchain() {
+        return this.request('/blockchain');
+    }
+
+    async getBlock(index) {
+        return this.request(`/blockchain/block/${index}`);
+    }
+
+    async getBlockchainInfo() {
+        return this.request('/blockchain/info');
+    }
+
+    // Candidate endpoints
+    async getCandidates() {
+        return this.request('/candidates');
+    }
+}
+
+// Create global client instance
+const blockchainClient = new BlockchainClient();
